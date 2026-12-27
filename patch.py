@@ -13,6 +13,11 @@ src = root / "src/org/ppsspp/ppsspp"
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Environment;
+import android.provider.DocumentsContract;
+import java.io.File;
+import java.io.FileOutputStream;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Toast;
@@ -22,9 +27,37 @@ public class MhLauncher extends Activity {
 	protected void onCreate(Bundle state) {
 		super.onCreate(state);
 		if (state != null) return;
+		if (checkSelfPermission(PERM) == PackageManager.PERMISSION_GRANTED) next();
+		else requestPermissions(new String[] {PERM}, 3);
+	}
+
+	private static final String PERM = android.Manifest.permission.WRITE_EXTERNAL_STORAGE;
+
+	@Override
+	public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+		if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) next();
+		else finish();
+	}
+
+	private void next() {
+		String psp = getPreferences(MODE_PRIVATE).getString("psp", null);
 		String iso = getPreferences(MODE_PRIVATE).getString("iso", null);
-		if (iso != null && readable(Uri.parse(iso))) start(iso);
-		else pick();
+		if (psp == null || !new File(psp).isDirectory()) {
+			Toast.makeText(this, "1. Pilih folder PSP", Toast.LENGTH_LONG).show();
+			startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 2);
+		} else if (iso == null || !readable(Uri.parse(iso))) {
+			pick();
+		} else {
+			try {
+				FileOutputStream out = new FileOutputStream(new File(getFilesDir(), "memstick_dir.txt"));
+				out.write(psp.getBytes("UTF-8"));
+				out.close();
+				start(iso);
+			} catch (Exception e) {
+				Toast.makeText(this, "Gagal menyimpan folder PSP", Toast.LENGTH_LONG).show();
+				finish();
+			}
+		}
 	}
 
 	private boolean readable(Uri uri) {
@@ -37,7 +70,7 @@ public class MhLauncher extends Activity {
 	}
 
 	private void pick() {
-		Toast.makeText(this, "Pilih file ISO Monster Hunter Portable 3rd", Toast.LENGTH_LONG).show();
+		Toast.makeText(this, "2. Pilih file ISO Monster Hunter Portable 3rd", Toast.LENGTH_LONG).show();
 		Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
 		i.addCategory(Intent.CATEGORY_OPENABLE);
 		i.setType("*/*");
@@ -51,9 +84,24 @@ public class MhLauncher extends Activity {
 			return;
 		}
 		Uri uri = data.getData();
+		if (request == 2) {
+			// "primary:Folder/PSP" menjadi path biasa
+			String[] id = DocumentsContract.getTreeDocumentId(uri).split(":", 2);
+			String base = id[0].equals("primary")
+				? Environment.getExternalStorageDirectory().getAbsolutePath() : "/storage/" + id[0];
+			String path = id.length > 1 && !id[1].isEmpty() ? base + "/" + id[1] : base;
+			if (!new File(path).isDirectory()) {
+				Toast.makeText(this, "Pilih folder di penyimpanan internal", Toast.LENGTH_LONG).show();
+				finish();
+				return;
+			}
+			getPreferences(MODE_PRIVATE).edit().putString("psp", path).apply();
+			next();
+			return;
+		}
 		getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
 		getPreferences(MODE_PRIVATE).edit().putString("iso", uri.toString()).apply();
-		start(uri.toString());
+		next();
 	}
 
 	private void start(String iso) {
@@ -68,8 +116,6 @@ public class MhLauncher extends Activity {
 
 p = src / "PpssppActivity.java"
 s = p.read_text()
-s = replace(s, "takeOver();",
-    "takeOver();\n\t\taskForPermissions(permissionsForStorage, REQUEST_CODE_STORAGE_PERMISSION);")
 # Jaga izin akses ISO agar tidak dilepas PPSSPP
 s = replace(s, "ContentUri.queueShortcutUri(this, getIntent().getStringExtra(SHORTCUT_EXTRA_KEY));",
     'ContentUri.queueShortcutUri(this, getIntent().getStringExtra("mhp.iso"));')
