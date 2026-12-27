@@ -33,9 +33,15 @@ s, count = re.subn(r'android:(icon|roundIcon)="[^"]*"', r'android:\1="@mipmap/mh
 assert count, "Atribut ikon tidak ditemukan"
 m.write_text(s)
 
-# 4. Nama paket
-g = root / "build.gradle"
-s = g.read_text()
-s, count = re.subn(r"""(['"])org\.ppsspp\.ppsspplegacy\1""", "'org.MH.Portable3rd'", s)
-assert count, "applicationId legacy tidak ditemukan"
-g.write_text(s)
+# 4. Nama paket (cari file Gradle di seluruh folder PPSSPP)
+pattern = r"""(['"])org\.ppsspp\.ppsspplegacy\1"""
+found = []
+for g in pathlib.Path("ppsspp").rglob("*.gradle*"):
+    if not g.is_file():
+        continue
+    s, count = re.subn(pattern, '"org.MH.Portable3rd"', g.read_text())
+    if count:
+        g.write_text(s)
+        found.append(str(g))
+assert found, "applicationId legacy tidak ditemukan"
+print("Nama paket diubah di:", found)
