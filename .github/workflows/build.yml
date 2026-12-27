@@ -1,0 +1,37 @@
+name: Build mhp3rd
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch/tag PPSSPP
+        default: master
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: hrydgard/ppsspp
+          ref: ${{ inputs.ref }}
+          path: ppsspp
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Patch
+        run: |
+          pip install pillow
+          python patch.py ppsspp icon.png
+      - name: Build APK
+        working-directory: ppsspp
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleNormalOptimized || ./gradlew assembleNormalRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mhp3rd-apk
+          path: ppsspp/**/outputs/apk/**/*.apk
+          if-no-files-found: error
